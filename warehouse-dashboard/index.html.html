@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>仓储仓储大屏监控系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+    
+    <!-- Tailwind 配置 -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#165DFF',
+                        success: '#00B42A',
+                        danger: '#F53F3F',
+                        warning: '#FF7D00',
+                        info: '#86909C',
+                        dark: '#0F172A',
+                        'dark-light': '#1E293B'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .text-shadow {
+                text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+            }
+            .card-glow {
+                box-shadow: 0 0 15px rgba(22, 93, 255, 0.2);
+            }
+            .animate-number {
+                transition: all 0.5s ease-out;
+            }
+            .bg-grid {
+                background-image: linear-gradient(rgba(30, 41, 59, 0.3) 1px, transparent 1px),
+                                linear-gradient(90deg, rgba(30, 41, 59, 0.3) 1px, transparent 1px);
+                background-size: 20px 20px;
+            }
+        }
+    </style>
+</head>
+<body class="bg-dark bg-grid min-h-screen text-gray-100 overflow-x-hidden">
+    <!-- 顶部标题栏 -->
+    <header class="bg-dark-light/80 backdrop-blur-sm border-b border-primary/20 py-4 px-6 md:px-12">
+        <div class="container mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <i class="fa fa-cubes text-primary text-2xl"></i>
+                <h1 class="text-[clamp(1.5rem,3vw,2.5rem)] font-bold text-white">仓储管理大屏</h1>
+            </div>
+            <div class="flex items-center gap-6">
+                <div class="hidden md:flex items-center gap-2 text-gray-300">
+                    <i class="fa fa-refresh text-primary"></i>
+                    <span id="update-time">最后更新: 加载中...</span>
+                </div>
+                <button id="edit-toggle" class="bg-primary/10 hover:bg-primary/20 text-primary px-4 py-2 rounded-lg transition-all flex items-center gap-2">
+                    <i class="fa fa-pencil"></i>
+                    <span>编辑数据</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="container mx-auto p-6 md:p-12">
+        <!-- 总库存卡片 -->
+        <section class="bg-dark-light/60 rounded-xl p-6 border border-primary/10 card-glow mb-6">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl md:text-2xl font-semibold flex items-center gap-2">
+                    <i class="fa fa-database text-primary"></i>
+                    总库存概览
+                </h2>
+                <div class="flex items-center gap-3">
+                    <div class="text-sm text-gray-400">
+                        <span id="total-items" class="text-2xl font-bold text-white">0</span>
+                        <span class="ml-2">件物品</span>
+                    </div>
+                    <div class="edit-controls hidden">
+                        <button class="edit-btn text-gray-300 hover:text-white" data-area="total">
+                            <i class="fa fa-pencil"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 库存分布扇形图 -->
+            <div class="h-[300px]">
+                <canvas id="inventoryChart"></canvas>
+            </div>
+        </section>
+
+        <!-- 各区域卡片 - 同一行显示 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <!-- 合格区 -->
+            <section class="bg-dark-light/60 rounded-xl p-6 border border-success/10 card-glow hover:border-success/30 transition-all">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-semibold flex items-center gap-2">
+                        <i class="fa fa-check-circle text-success"></i>
+                        合格区
+                    </h2>
+                    <div class="edit-controls hidden">
+                        <button class="edit-btn text-gray-300 hover:text-white" data-area="qualified">
+                            <i class="fa fa-pencil"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="flex items-end gap-2 mb-2">
+                    <span id="qualified-count" class="text-4xl font-bold text-success animate-number">0</span>
+                    <span class="text-gray-400 mb-1">件</span>
+                </div>
+                <div class="w-full bg-gray-700/30 h-4 rounded-full overflow-hidden">
+                    <div id="qualified-bar" class="bg-success h-full rounded-full transition-all duration-1000" style="width: 0%"></div>
+                </div>
+                <div class="mt-4 text-sm text-gray-400">
+                    <div class="flex justify-between">
+                        <span>占比</span>
+                        <span id="qualified-percent">0%</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 不合格区 -->
+            <section class="bg-dark-light/60 rounded-xl p-6 border border-danger/10 card-glow hover:border-danger/30 transition-all">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-semibold flex items-center gap-2">
+                        <i class="fa fa-times-circle text-danger"></i>
+                        不合格区
+                    </h2>
+                    <div class="edit-controls hidden">
+                        <button class="edit-btn text-gray-300 hover:text-white" data-area="unqualified">
+                            <i class="fa fa-pencil"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="flex items-end gap-2 mb-2">
+                    <span id="unqualified-count" class="text-4xl font-bold text-danger animate-number">0</span>
+                    <span class="text-gray-400 mb-1">件</span>
+                </div>
+                <div class="w-full bg-gray-700/30 h-4 rounded-full overflow-hidden">
+                    <div id="unqualified-bar" class="bg-danger h-full rounded-full transition-all duration-1000" style="width: 0%"></div>
+                </div>
+                <div class="mt-4 text-sm text-gray-400">
+                    <div class="flex justify-between">
+                        <span>占比</span>
+                        <span id="unqualified-percent">0%</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 待检区 -->
+            <section class="bg-dark-light/60 rounded-xl p-6 border border-warning/10 card-glow hover:border-warning/30 transition-all">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-semibold flex items-center gap-2">
+                        <i class="fa fa-clock-o text-warning"></i>
+                        待检区
+                    </h2>
+                    <div class="edit-controls hidden">
+                        <button class="edit-btn text-gray-300 hover:text-white" data-area="pending">
+                            <i class="fa fa-pencil"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="flex items-end gap-2 mb-2">
+                    <span id="pending-count" class="text-4xl font-bold text-warning animate-number">0</span>
+                    <span class="text-gray-400 mb-1">件</span>
+                </div>
+                <div class="w-full bg-gray-700/30 h-4 rounded-full overflow-hidden">
+                    <div id="pending-bar" class="bg-warning h-full rounded-full transition-all duration-1000" style="width: 0%"></div>
+                </div>
+                <div class="mt-4 text-sm text-gray-400">
+                    <div class="flex justify-between">
+                        <span>占比</span>
+                        <span id="pending-percent">0%</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 包装区 -->
+            <section class="bg-dark-light/60 rounded-xl p-6 border border-info/10 card-glow hover:border-info/30 transition-all">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-semibold flex items-center gap-2">
+                        <i class="fa fa-box text-info"></i>
+                        包装区
+                    </h2>
+                    <div class="edit-controls hidden">
+                        <button class="edit-btn text-gray-300 hover:text-white" data-area="packaging">
+                            <i class="fa fa-pencil"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="flex items-end gap-2 mb-2">
+                    <span id="packaging-count" class="text-4xl font-bold text-info animate-number">0</span>
+                    <span class="text-gray-400 mb-1">件</span>
+                </div>
+                <div class="w-full bg-gray-700/30 h-4 rounded-full overflow-hidden">
+                    <div id="packaging-bar" class="bg-info h-full rounded-full transition-all duration-1000" style="width: 0%"></div>
+                </div>
+                <div class="mt-4 text-sm text-gray-400">
+                    <div class="flex justify-between">
+                        <span>占比</span>
+                        <span id="packaging-percent">0%</span>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- 编辑弹窗 -->
+    <div id="edit-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 hidden">
+        <div class="bg-dark-light rounded-xl p-6 w-full max-w-md transform transition-all scale-95 opacity-0" id="modal-content">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="modal-title" class="text-xl font-semibold">编辑数据</h3>
+                <button id="close-modal" class="text-gray-400 hover:text-white">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            <form id="edit-form">
+                <input type="hidden" id="edit-area" value="">
+                <div class="mb-4">
+                    <label for="edit-value" class="block text-gray-300 mb-2">数量</label>
+                    <input type="number" id="edit-value" class="w-full bg-dark border border-gray-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-primary" min="0">
+                </div>
+                <div class="flex justify-end gap-3">
+                    <button type="button" id="cancel-edit" class="px-4 py-2 border border-gray-700 rounded-lg hover:bg-dark transition-all">取消</button>
+                    <button type="submit" class="px-4 py-2 bg-primary rounded-lg hover:bg-primary/90 transition-all">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // 初始数据
+        const inventoryData = {
+            total: 2500,
+            qualified: 1580,
+            unqualified: 120,
+            pending: 350,
+            packaging: 450
+        };
+
+        // DOM 元素
+        const elements = {
+            qualified: {
+                count: document.getElementById('qualified-count'),
+                bar: document.getElementById('qualified-bar'),
+                percent: document.getElementById('qualified-percent')
+            },
+            unqualified: {
+                count: document.getElementById('unqualified-count'),
+                bar: document.getElementById('unqualified-bar'),
+                percent: document.getElementById('unqualified-percent')
+            },
+            pending: {
+                count: document.getElementById('pending-count'),
+                bar: document.getElementById('pending-bar'),
+                percent: document.getElementById('pending-percent')
+            },
+            packaging: {
+                count: document.getElementById('packaging-count'),
+                bar: document.getElementById('packaging-bar'),
+                percent: document.getElementById('packaging-percent')
+            },
+            total: document.getElementById('total-items'),
+            updateTime: document.getElementById('update-time'),
+            editToggle: document.getElementById('edit-toggle'),
+            editControls: document.querySelectorAll('.edit-controls'),
+            editButtons: document.querySelectorAll('.edit-btn'),
+            editModal: document.getElementById('edit-modal'),
+            modalContent: document.getElementById('modal-content'),
+            modalTitle: document.getElementById('modal-title'),
+            editForm: document.getElementById('edit-form'),
+            editArea: document.getElementById('edit-area'),
+            editValue: document.getElementById('edit-value'),
+            closeModal: document.getElementById('close-modal'),
+            cancelEdit: document.getElementById('cancel-edit')
+        };
+
+        // 更新百分比
+        function updatePercentages() {
+            const total = inventoryData.total;
+            
+            if (total > 0) {
+                const qualifiedPercent = Math.round((inventoryData.qualified / total) * 100);
+                const unqualifiedPercent = Math.round((inventoryData.unqualified / total) * 100);
+                const pendingPercent = Math.round((inventoryData.pending / total) * 100);
+                const packagingPercent = Math.round((inventoryData.packaging / total) * 100);
+                
+                elements.qualified.percent.textContent = `${qualifiedPercent}%`;
+                elements.unqualified.percent.textContent = `${unqualifiedPercent}%`;
+                elements.pending.percent.textContent = `${pendingPercent}%`;
+                elements.packaging.percent.textContent = `${packagingPercent}%`;
+                
+                elements.qualified.bar.style.width = `${qualifiedPercent}%`;
+                elements.unqualified.bar.style.width = `${unqualifiedPercent}%`;
+                elements.pending.bar.style.width = `${pendingPercent}%`;
+                elements.packaging.bar.style.width = `${packagingPercent}%`;
+            }
+        }
+
+        // 更新显示数据
+        function updateDisplay() {
+            // 更新数值显示，添加数字动画效果
+            animateNumber(elements.qualified.count, inventoryData.qualified);
+            animateNumber(elements.unqualified.count, inventoryData.unqualified);
+            animateNumber(elements.pending.count, inventoryData.pending);
+            animateNumber(elements.packaging.count, inventoryData.packaging);
+            animateNumber(elements.total, inventoryData.total);
+            
+            // 更新百分比和进度条
+            updatePercentages();
+            
+            // 更新时间
+            updateLastModified();
+            
+            // 更新图表
+            updateCharts();
+        }
+
+        // 数字动画效果
+        function animateNumber(element, targetValue) {
+            const startValue = parseInt(element.textContent.replace(/,/g, '')) || 0;
+            const duration = 1000; // 动画持续时间（毫秒）
+            const frameDuration = 16; // 每帧持续时间（约16ms = 60fps）
+            const totalFrames = Math.round(duration / frameDuration);
+            let frame = 0;
+            
+            element.textContent = '0';
+            
+            const timer = setInterval(() => {
+                frame++;
+                const progress = frame / totalFrames;
+                const currentValue = Math.round(startValue + (targetValue - startValue) * progress);
+                
+                // 添加千位分隔符
+                element.textContent = currentValue.toLocaleString();
+                
+                if (frame === totalFrames) {
+                    clearInterval(timer);
+                }
+            }, frameDuration);
+        }
+
+        // 更新最后修改时间
+        function updateLastModified() {
+            const now = new Date();
+            elements.updateTime.textContent = `最后更新: ${now.toLocaleString()}`;
+        }
+
+        // 初始化扇形图
+        let inventoryChart;
+        
+        function initCharts() {
+            // 库存分布扇形图
+            const inventoryCtx = document.getElementById('inventoryChart').getContext('2d');
+            inventoryChart = new Chart(inventoryCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['合格区', '不合格区', '待检区', '包装区'],
+                    datasets: [{
+                        data: [
+                            inventoryData.qualified,
+                            inventoryData.unqualified,
+                            inventoryData.pending,
+                            inventoryData.packaging
+                        ],
+                        backgroundColor: [
+                            '#00B42A', // 合格区-绿色
+                            '#F53F3F', // 不合格区-红色
+                            '#FF7D00', // 待检区-橙色
+                            '#86909C'  // 包装区-灰色
+                        ],
+                        borderWidth: 0,
+                        hoverOffset: 10
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'right',
+                            labels: {
+                                color: '#E2E8F0',
+                                font: {
+                                    size: 14
+                                },
+                                padding: 20
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const label = context.label || '';
+                                    const value = context.raw || 0;
+                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                    const percentage = Math.round((value / total) * 100);
+                                    return `${label}: ${value.toLocaleString()} 件 (${percentage}%)`;
+                                }
+                            }
+                        }
+                    },
+                    cutout: '65%',
+                    animation: {
+                        animateScale: true,
+                        animateRotate: true
+                    }
+                }
+            });
+        }
+
+        // 更新图表数据
+        function updateCharts() {
+            if (inventoryChart) {
+                inventoryChart.data.datasets[0].data = [
+                    inventoryData.qualified,
+                    inventoryData.unqualified,
+                    inventoryData.pending,
+                    inventoryData.packaging
+                ];
+                inventoryChart.update();
+            }
+        }
+
+        // 切换编辑模式
+        function toggleEditMode(enable) {
+            elements.editControls.forEach(control => {
+                control.classList.toggle('hidden', !enable);
+            });
+            
+            elements.editToggle.innerHTML = enable 
+                ? '<i class="fa fa-check"></i><span>完成编辑</span>' 
+                : '<i class="fa fa-pencil"></i><span>编辑数据</span>';
+        }
+
+        // 打开编辑弹窗
+        function openEditModal(area) {
+            elements.editArea.value = area;
+            
+            // 设置弹窗标题和当前值
+            let title, value;
+            switch(area) {
+                case 'total':
+                    title = '编辑总库存数量';
+                    value = inventoryData.total;
+                    break;
+                case 'qualified':
+                    title = '编辑合格区数量';
+                    value = inventoryData.qualified;
+                    break;
+                case 'unqualified':
+                    title = '编辑不合格区数量';
+                    value = inventoryData.unqualified;
+                    break;
+                case 'pending':
+                    title = '编辑待检区数量';
+                    value = inventoryData.pending;
+                    break;
+                case 'packaging':
+                    title = '编辑包装区数量';
+                    value = inventoryData.packaging;
+                    break;
+            }
+            
+            elements.modalTitle.textContent = title;
+            elements.editValue.value = value;
+            
+            // 显示弹窗并添加动画
+            elements.editModal.classList.remove('hidden');
+            setTimeout(() => {
+                elements.modalContent.classList.remove('scale-95', 'opacity-0');
+                elements.modalContent.classList.add('scale-100', 'opacity-100');
+            }, 10);
+            
+            // 聚焦输入框
+            elements.editValue.focus();
+        }
+
+        // 关闭编辑弹窗
+        function closeEditModal() {
+            elements.modalContent.classList.remove('scale-100', 'opacity-100');
+            elements.modalContent.classList.add('scale-95', 'opacity-0');
+            
+            setTimeout(() => {
+                elements.editModal.classList.add('hidden');
+            }, 300);
+        }
+
+        // 保存编辑数据
+        function saveEditData(area, value) {
+            const numValue = parseInt(value) || 0;
+            
+            switch(area) {
+                case 'total':
+                    inventoryData.total = numValue;
+                    break;
+                case 'qualified':
+                    inventoryData.qualified = numValue;
+                    break;
+                case 'unqualified':
+                    inventoryData.unqualified = numValue;
+                    break;
+                case 'pending':
+                    inventoryData.pending = numValue;
+                    break;
+                case 'packaging':
+                    inventoryData.packaging = numValue;
+                    break;
+            }
+            
+            // 更新显示
+            updateDisplay();
+        }
+
+        // 随机生成数据变化，模拟实时更新
+        function simulateUpdates() {
+            setInterval(() => {
+                // 随机选择一个区域进行小幅度变动
+                const areas = ['qualified', 'unqualified', 'pending', 'packaging'];
+                const randomArea = areas[Math.floor(Math.random() * areas.length)];
+                const change = Math.floor(Math.random() * 21) - 10; // -10 到 +10 之间的随机变化
+                
+                if (change !== 0) {
+                    inventoryData[randomArea] = Math.max(0, inventoryData[randomArea] + change);
+                    inventoryData.total = Math.max(0, inventoryData.total + change);
+                    updateDisplay();
+                }
+            }, 8000); // 每8秒更新一次
+        }
+
+        // 事件监听
+        function setupEventListeners() {
+            // 编辑模式切换
+            let editMode = false;
+            elements.editToggle.addEventListener('click', () => {
+                editMode = !editMode;
+                toggleEditMode(editMode);
+            });
+            
+            // 编辑按钮点击
+            elements.editButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    const area = button.getAttribute('data-area');
+                    openEditModal(area);
+                });
+            });
+            
+            // 关闭弹窗
+            elements.closeModal.addEventListener('click', closeEditModal);
+            elements.cancelEdit.addEventListener('click', closeEditModal);
+            
+            // 点击弹窗外部关闭
+            elements.editModal.addEventListener('click', (e) => {
+                if (e.target === elements.editModal) {
+                    closeEditModal();
+                }
+            });
+            
+            // 表单提交
+            elements.editForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const area = elements.editArea.value;
+                const value = elements.editValue.value;
+                
+                saveEditData(area, value);
+                closeEditModal();
+            });
+        }
+
+        // 初始化
+        function init() {
+            setupEventListeners();
+            initCharts();
+            updateDisplay();
+            simulateUpdates();
+        }
+
+        // 页面加载完成后初始化
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
+    
